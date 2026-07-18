@@ -1,0 +1,32 @@
+name: Build Windows exe
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install gifsicle
+        run: choco install gifsicle -y --no-progress
+
+      - name: Install Python dependencies
+        run: pip install pyinstaller pywebview pillow numpy certifi
+
+      - name: Build exe
+        run: python build_app.py
+
+      - name: Upload exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: TickerForge-windows-exe
+          path: dist/Ticker Forge.exe
+          if-no-files-found: error

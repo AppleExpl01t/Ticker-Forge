@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticker Forge — stream ticker GIF maker</title>
+<style>
+:root{
+  --bg:#0f1116; --panel:#151920; --panel2:#1b2029; --line:#262d39;
+  --text:#e6e9ef; --dim:#8d96a6; --accent:#4d8df0; --accent2:#6aa4f5;
+  --grad:linear-gradient(90deg,#4d8df0,#6aa4f5);
+  --brand:linear-gradient(90deg,#ff5fa2,#5fd8ff); --radius:12px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding-bottom:60px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(14,14,18,.92);backdrop-filter:blur(8px);z-index:50}
+h1{font-size:20px;color:var(--text);font-weight:650;letter-spacing:.4px}
+.badge{font-size:11px;padding:2px 9px;border:1px solid var(--line);border-radius:999px;color:var(--dim)}
+.badge.on{color:#7ee6a2;border-color:#2c5340}
+.credit{font-size:11.5px;color:var(--dim);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:3px 12px;white-space:nowrap;transition:.15s}
+.credit b{background:var(--brand);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:600}
+.credit:hover{border-color:var(--accent);color:var(--text)}
+header .spacer{flex:1}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:9px;padding:7px 14px;font-size:13px;transition:.15s}
+button:hover{border-color:#3d3d4c;background:#23232d}
+button.primary{background:var(--grad);border:none;color:#fff;font-weight:600;padding:8px 20px}
+button.primary:hover{filter:brightness(1.12)}
+button:disabled{opacity:.45;cursor:default}
+main{max-width:1500px;margin:0 auto;padding:18px 22px;display:flex;flex-direction:column;gap:18px}
+
+/* preview */
+.preview-wrap{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.preview-bar{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.preview-bar .stats{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:11px;padding:2px 9px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--dim)}
+.chip b{color:var(--text);font-weight:600}
+.chip.warn{color:#ffc46b;border-color:#5c4622}
+.checker{border-radius:8px;overflow:auto;background:
+  repeating-conic-gradient(#1b1b21 0% 25%, #24242c 0% 50%) 0 0/24px 24px;position:relative}
+canvas{display:block;image-rendering:pixelated}
+.render-veil{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(14,14,18,.35);font-size:12px;color:var(--dim)}
+.render-veil.show{display:flex}
+
+/* controls */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+section.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:12px}
+section.card>h2{font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:var(--dim);display:flex;align-items:center;gap:8px}
+section.card>h2::after{content:"";flex:1;height:1px;background:var(--line)}
+label.row{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim)}
+label.row>span.lbl{width:110px;flex:none}
+label.row output{min-width:44px;text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
+input[type=range]{flex:1;accent-color:var(--accent)}
+input[type=text],input[type=number],select,textarea{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 10px;font-size:13px;width:100%}
+input[type=number]{width:78px}
+textarea{resize:vertical;min-height:64px;font-size:14px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+input[type=color]{width:34px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:2px;cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
+.sym-row{display:flex;flex-wrap:wrap;gap:5px}
+.sym-row button{padding:4px 0;width:34px;font-size:16px;line-height:1.2}
+.inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.inline .grow{flex:1;min-width:120px}
+.hint{font-size:11.5px;color:var(--dim)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{border:none;border-radius:0;background:transparent;padding:6px 12px;font-size:12.5px}
+.seg button.on{background:var(--accent);color:#fff;font-weight:600}
+.chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.chips .add{width:30px;height:30px;padding:0;font-size:16px;line-height:1}
+.colorchip{position:relative}
+.colorchip .x{position:absolute;top:-7px;right:-7px;width:16px;height:16px;padding:0;font-size:9px;line-height:1;border-radius:50%;background:#33333f;display:none}
+.colorchip:hover .x{display:block}
+
+/* font picker */
+.fontpick{position:relative}
+.fontlist{position:absolute;top:100%;left:0;right:0;max-height:260px;overflow:auto;background:var(--panel2);border:1px solid var(--line);border-radius:8px;z-index:40;display:none}
+.fontlist.open{display:block}
+.fontlist div{padding:6px 12px;cursor:pointer;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fontlist div:hover,.fontlist div.sel{background:#2a2a38}
+.fontlist div small{color:var(--dim);margin-left:6px}
+
+/* export card */
+.result{border:1px solid #2c5340;background:#132019;border-radius:10px;padding:12px;display:none;flex-direction:column;gap:6px;font-size:13px}
+.result.show{display:flex}
+.result a{color:var(--accent2)}
+.result .big{font-size:15px;font-weight:700}
+#toasts{position:fixed;bottom:18px;right:18px;display:flex;flex-direction:column;gap:8px;z-index:99}
+.toast{background:#2a1c1e;border:1px solid #5c3138;color:#f0b9be;border-radius:10px;padding:10px 14px;font-size:13px;max-width:380px;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.toast.ok{background:#13251b;border-color:#2c5340;color:#9fe8ba}
+@media (max-width:760px){label.row>span.lbl{width:90px}}
+
+/* tooltips */
+#tip{position:fixed;z-index:999;max-width:300px;background:#212834;border:1px solid #333c4b;color:#dfe4ec;
+  font-size:12.5px;line-height:1.5;padding:8px 12px;border-radius:9px;box-shadow:0 10px 30px rgba(0,0,0,.55);
+  pointer-events:none;opacity:0;visibility:hidden;transition:opacity .12s}
+#tip.show{opacity:1;visibility:visible}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚡ Ticker Forge</h1>
+  <span class="badge" data-tip="This app makes scrolling-text GIFs that repeat forever with no visible jump where the loop restarts.">seamless loop GIF maker</span>
+  <span class="badge" id="gifsicleBadge" data-tip="gifsicle is a built-in helper that shrinks the finished GIF file so it loads faster. 'Found' means it's ready to use.">gifsicle: …</span>
+  <span class="spacer"></span>
+  <a class="credit" href="https://AppleExpl01t.com" target="_blank" rel="noopener">Made by <b>AppleExpl01t</b> @ AppleExpl01t.com</a>
+  <button id="playBtn" data-tip="Pause or restart the moving preview below. This only affects what you see here — it never changes your finished GIF.">⏸ Pause</button>
+  <button class="primary" id="exportBtnTop" data-tip="Make the finished GIF file, exactly as it looks in the preview. It gets saved to your computer.">Export GIF</button>
+</header>
+
+<main>
+  <div class="preview-wrap">
+    <div class="preview-bar">
+      <div class="stats" id="stats"></div>
+      <span class="spacer" style="flex:1"></span>
+      <label class="row" style="width:auto" data-tip="Shows a thin blue line at the exact spot where the text pattern repeats, so you can check the loop. The line is never part of your finished GIF."><input type="checkbox" id="seamMark"> seam marker</label>
+      <select id="zoom" style="width:auto" data-tip="How big the preview looks on this screen. It never changes the real size of your GIF — use it to zoom in and check details.">
+        <option value="fit">Fit width</option>
+        <option value="1">100%</option>
+        <option value="0.5">50%</option>
+        <option value="2">200%</option>
+      </select>
+    </div>
+    <div class="checker" id="checker">
+      <canvas id="cv" width="1080" height="140"></canvas>
+      <div class="render-veil" id="veil">rendering…</div>
+    </div>
+    <div class="stats" id="warnings" style="margin-top:8px"></div>
+  </div>
+
+  <div class="grid">
+
+    <section class="card">
+      <h2>Text & symbols</h2>
+      <textarea id="text" spellcheck="false" data-tip="Type the words you want to scroll across the screen here. Whatever you type is what the GIF will show.">AppleExpl01t.com ✦ Gift for praise ✦ Galaxy for cake ✦ 18+ only ✦ Bad vibes = mute ✦ Rude = blocked ✦ </textarea>
+      <div class="sym-row" id="symRow" data-tip="Click any symbol to drop it into your text at the spot where your typing cursor is. Great as a divider between messages."></div>
+      <div class="hint">Click a symbol to insert it at the cursor. End your text with a separator + space so the loop reads evenly.</div>
+      <label class="row" data-tip="Some fonts can't draw certain symbols and show an ugly box instead. Turn this on and the app draws the symbol itself as a clean shape — it always looks perfect."><input type="checkbox" id="symReplace" checked>
+        <span>Replace</span> <input type="text" id="symChar" value="✦" maxlength="2" style="width:44px;text-align:center" data-tip="The character in your text that gets swapped for the clean shape chosen on the right.">
+        <span>with vector</span>
+        <select id="symShape" style="width:auto" data-tip="Which shape to draw wherever that character appears in your text.">
+          <option value="star4">✦ 4-point star</option>
+          <option value="star5">★ 5-point star</option>
+          <option value="diamond">◆ diamond</option>
+          <option value="circle">● circle</option>
+        </select>
+      </label>
+      <label class="row" data-tip="How big the shape is compared to your letters. Around 40% looks like a neat divider; 90% is almost as tall as a capital letter."><span class="lbl">Symbol size</span><input type="range" id="symScale" min="15" max="90" value="42"><output id="symScaleO">42%</output></label>
+      <div class="hint">Vector symbols always render crisp, even when the font has no glyph for them.</div>
+    </section>
+
+    <section class="card">
+      <h2>Font</h2>
+      <div class="fontpick">
+        <input type="text" id="fontSearch" placeholder="Search fonts…" autocomplete="off" data-tip="Click here and start typing to search every font on this computer, then click one in the list to use it for your text.">
+        <div class="fontlist" id="fontList"></div>
+      </div>
+      <div class="hint" id="fontCurrent">Scanning fonts… (first launch takes a few seconds)</div>
+      <div class="inline">
+        <input type="text" id="gfQuery" class="grow" placeholder="Google Font: name, <link>, or fonts.google.com URL" data-tip="Google Fonts is a free library of fonts at fonts.google.com. Type a font's name here (for example: Orbitron), press Add, and it downloads and installs into this app by itself.">
+        <button id="gfAdd" data-tip="Download the Google Font typed on the left and start using it right away.">Add</button>
+      </div>
+      <div class="inline">
+        <button id="upBtn" data-tip="Use a font file you already have saved on this computer (a file ending in .ttf or .otf).">Upload font file…</button>
+        <input type="file" id="upFile" accept=".ttf,.otf,.ttc" style="display:none">
+        <span class="hint">or drag & drop a .ttf/.otf anywhere</span>
+      </div>
+      <label class="row" data-tip="How tall the letters are, measured in pixels (the tiny dots that make up a screen). Bigger number = bigger text."><span class="lbl">Size</span><input type="range" id="fontSize" min="20" max="240" value="85"><output id="fontSizeO">85px</output></label>
+      <label class="row" data-tip="Extra breathing room between each letter. 0 is normal. Bigger numbers spread the letters apart for a stylish, airy look."><span class="lbl">Tracking</span><input type="range" id="tracking" min="-10" max="60" value="0"><output id="trackingO">0px</output></label>
+      <label class="row" data-tip="Nudges the text up or down inside the strip. Use it if the text looks too high or too low. Minus = up, plus = down."><span class="lbl">Vertical offset</span><input type="range" id="baseOff" min="-60" max="60" value="0"><output id="baseOffO">0px</output></label>
+    </section>
+
+    <section class="card">
+      <h2>Colors</h2>
+      <div>
+        <div class="inline" style="margin-bottom:6px"><b style="font-size:13px" data-tip="The color inside the letters themselves.">Fill</b>
+          <span class="seg" id="fillMode" data-tip="Solid = the letters are one single color. Gradient ⇆ = colors blend into each other across the text as it scrolls. Gradient ⇵ = colors blend from the top of the letters to the bottom."></span>
+          <span class="inline" id="fillCyclesWrap" style="display:none" data-tip="How many times the colors repeat across one full loop of text. Higher numbers make the colors change more often."><span class="hint">cycles</span><input type="number" id="fillCycles" min="1" max="12" value="1"></span>
+        </div>
+        <div class="chips" id="fillColors" data-tip="Click a colored square to pick a different color. Click + to blend in another color. Hover a square and click the little ✕ to remove it."></div>
+      </div>
+      <div>
+        <div class="inline" style="margin-bottom:6px"><b style="font-size:13px" data-tip="The line drawn around the edge of each letter. It helps text stay readable on top of a busy stream.">Outline</b>
+          <span class="seg" id="strokeMode" data-tip="Solid = the outline is one single color. Gradient ⇆ = the outline's colors blend across the text as it scrolls. Gradient ⇵ = they blend from top to bottom."></span>
+          <span class="inline" id="strokeCyclesWrap" style="display:none" data-tip="How many times the outline's colors repeat across one full loop of text."><span class="hint">cycles</span><input type="number" id="strokeCycles" min="1" max="12" value="1"></span>
+        </div>
+        <div class="chips" id="strokeColors" data-tip="Click a colored square to pick a different color. Click + to blend in another color. Hover a square and click the little ✕ to remove it."></div>
+        <label class="row" style="margin-top:8px" data-tip="How thick the line around each letter is. 0 means no outline at all; 4 is a nice bold edge."><span class="lbl">Outline width</span><input type="range" id="strokePx" min="0" max="14" value="4"><output id="strokePxO">4px</output></label>
+      </div>
+      <div>
+        <div class="inline"><b style="font-size:13px" data-tip="What sits behind the text.">Background</b>
+          <label class="row" style="width:auto" data-tip="Ticked = the background is invisible, so only your text shows on top of the stream (this is what you want for overlays). Unticked = the background is filled with the color on the right."><input type="checkbox" id="bgTransparent" checked> transparent</label>
+          <input type="color" id="bgColor" value="#101014" data-tip="The background color used when 'transparent' is unticked. Click to pick a color.">
+        </div>
+        <div class="hint">Horizontal gradients cycle a whole number of times per loop, so they tile seamlessly.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Motion</h2>
+      <label class="row" data-tip="How fast the text slides across the screen. Bigger number = faster. 120 is a comfortable reading speed — much faster gets hard to read."><span class="lbl">Speed</span><input type="range" id="speed" min="20" max="600" value="120"><output id="speedO">120px/s</output></label>
+      <label class="row" data-tip="How many pictures per second the GIF shows (fps). More pictures = smoother movement, but a bigger file. 20–25 fps is smooth enough for a ticker."><span class="lbl">Frame rate</span>
+        <select id="delay" style="width:auto">
+          <option value="20">50 fps (20 ms)</option>
+          <option value="30">33.3 fps (30 ms)</option>
+          <option value="40">25 fps (40 ms)</option>
+          <option value="50" selected>20 fps (50 ms)</option>
+          <option value="60">16.7 fps (60 ms)</option>
+          <option value="70">14.3 fps (70 ms)</option>
+          <option value="80">12.5 fps (80 ms)</option>
+          <option value="100">10 fps (100 ms)</option>
+        </select>
+      </label>
+      <label class="row" data-tip="Which way the text travels. Leftward (like a news ticker) is what most people expect."><span class="lbl">Direction</span>
+        <span class="seg" id="dirSeg"></span>
+      </label>
+      <div class="hint" id="motionNote">GIF delays are 10 ms multiples, so speed is rounded to a whole number of px/frame — the actual speed is shown above the preview.</div>
+      <label class="row" data-tip="Adds extra empty space at the point where the end of your text meets the start again. Use it if the loop feels too crowded."><span class="lbl">End gap</span><input type="range" id="extraGap" min="0" max="400" value="0"><output id="extraGapO">0px</output></label>
+      <div class="hint">Extra blank px appended to the loop seam.</div>
+    </section>
+
+    <section class="card">
+      <h2>Canvas</h2>
+      <label class="row" data-tip="Ready-made sizes that fit common stream layouts. Pick the one that matches where your ticker will sit — or choose Custom and type your own size below."><span class="lbl">Preset</span>
+        <select id="preset" style="width:auto">
+          <option value="1080x140">1080 × 140 — portrait overlay bar</option>
+          <option value="1080x200">1080 × 200 — tall portrait bar</option>
+          <option value="1920x160">1920 × 160 — landscape bottom bar</option>
+          <option value="1280x120">1280 × 120 — compact bar</option>
+          <option value="custom">Custom…</option>
+        </select>
+      </label>
+      <div class="inline">
+        <span class="hint">W</span><input type="number" id="cw" min="100" max="4096" value="1080" data-tip="How wide the GIF is, in pixels. Match it to the width of the space in your stream layout — 1080 fills a phone-shaped (portrait) stream edge to edge.">
+        <span class="hint">H</span><input type="number" id="ch" min="40" max="1080" value="140" data-tip="How tall the GIF is, in pixels. Make it a little taller than your text size so nothing gets cut off.">
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Output & optimization</h2>
+      <label class="row" data-tip="How many different colors the GIF is allowed to use (GIFs can never use more than 256). Fewer colors = smaller file. More colors = smoother color blends. 128 is a good middle ground."><span class="lbl">Palette</span><input type="range" id="palette" min="8" max="256" value="128"><output id="paletteO">128</output></label>
+      <label class="row" data-tip="Mixes the limited colors using a very fine dot pattern, like newspaper printing. Turn it on if a big color blend looks stripey."><span class="lbl">Dither</span><input type="checkbox" id="dither"><span class="hint">helps big gradients at small palettes</span></label>
+      <label class="row" data-tip="In a GIF every dot is either fully visible or fully invisible — nothing in between. This slider decides where that cut-off happens on the soft edge of each letter. Leave it at 128 unless the letter edges look too skinny or too fat."><span class="lbl">Alpha threshold</span><input type="range" id="threshold" min="16" max="240" value="128"><output id="thresholdO">128</output></label>
+      <div class="hint">GIF alpha is 1-bit: edges are hard-thresholded — no glows or soft shadows against transparency.</div>
+      <label class="row" data-tip="Lets the gifsicle helper shrink your finished file. Keep this on — at the setting next to it, it never changes how the GIF looks, only how much space it takes."><span class="lbl">gifsicle</span><input type="checkbox" id="gsEnable" checked>
+        <select id="gsLevel" style="width:auto" data-tip="How hard gifsicle works at shrinking the file. -O3 tries hardest and is the usual choice."><option value="1">-O1</option><option value="2">-O2</option><option value="3" selected>-O3</option></select>
+      </label>
+      <label class="row" data-tip="Shrinks the file even more by letting picture quality drop a little. 0 = off (perfect quality). Around 30–80 = smaller file with barely visible changes — but the perfect loop may gain a tiny visible blip."><span class="lbl">Lossy</span><input type="range" id="gsLossy" min="0" max="200" value="0"><output id="gsLossyO">off</output></label>
+      <div class="hint" id="lossyWarn" style="display:none;color:#ffc46b">⚠ Lossy compression can make the loop seam slightly inexact.</div>
+      <div class="inline">
+        <input type="text" id="filename" class="grow" value="ticker.gif" data-tip="The file name your finished GIF is saved under. You can type any name — it always ends in .gif">
+        <button class="primary" id="exportBtn" data-tip="Make the finished GIF file, exactly as it looks in the preview. It gets saved to your computer.">Export GIF</button>
+      </div>
+      <div class="result" id="result"></div>
+    </section>
+
+  </div>
+</main>
+<div id="toasts"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const SYMBOLS = ["✦","✧","★","☆","⋆","◆","◇","●","○","▪","■","▲","△","▼","♥","♡","•","‣","·","—","~","/","|","»","➤","►","⇒","☾","♪","☼"];
+let FONTS = [], fontPath = null, strip = null, meta = null, playing = true;
+
+/* ---------- helpers ---------- */
+function toast(msg, ok=false){
+  const t = document.createElement("div");
+  t.className = "toast" + (ok ? " ok" : "");
+  t.textContent = msg;
+  $("toasts").appendChild(t);
+  setTimeout(()=>t.remove(), 5200);
+}
+function debounce(fn, ms){ let h; return (...a)=>{clearTimeout(h); h=setTimeout(()=>fn(...a), ms);} }
+
+/* ---------- tooltips ---------- */
+const tipEl = document.createElement("div");
+tipEl.id = "tip";
+document.body.appendChild(tipEl);
+let tipTimer = null, tipTarget = null;
+function hideTip(){ clearTimeout(tipTimer); tipTarget = null; tipEl.classList.remove("show"); }
+function showTip(el){
+  tipEl.textContent = el.dataset.tip;
+  tipEl.classList.add("show");
+  const r = el.getBoundingClientRect(), tw = tipEl.offsetWidth, th = tipEl.offsetHeight;
+  let x = Math.min(Math.max(8, r.left + r.width/2 - tw/2), innerWidth - tw - 8);
+  let y = r.bottom + 9;
+  if(y + th > innerHeight - 8) y = r.top - th - 9;
+  tipEl.style.left = x + "px";
+  tipEl.style.top = Math.max(8, y) + "px";
+}
+document.addEventListener("mouseover", e=>{
+  const el = e.target.closest("[data-tip]");
+  if(!el){ hideTip(); return; }
+  if(el === tipTarget) return;
+  clearTimeout(tipTimer);
+  tipTarget = el;
+  tipTimer = setTimeout(()=>{ if(tipTarget === el) showTip(el); }, 350);
+});
+document.addEventListener("mousedown", hideTip);
+window.addEventListener("scroll", hideTip, true);
+async function api(path, body){
+  const r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  const j = await r.json();
+  if(!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+/* ---------- segmented buttons ---------- */
+function segControl(el, options, value, onChange){
+  el.innerHTML = "";
+  const btns = options.map(([val,label])=>{
+    const b = document.createElement("button");
+    b.type="button"; b.textContent=label;
+    b.onclick=()=>{ btns.forEach(x=>x.classList.remove("on")); b.classList.add("on"); el.dataset.value=val; onChange(val); };
+    if(val===value){ b.classList.add("on"); el.dataset.value=val; }
+    el.appendChild(b);
+    return b;
+  });
+}
+
+/* ---------- color chip lists ---------- */
+function colorChips(el, colors, onChange){
+  el.dataset.colors = JSON.stringify(colors);
+  const rebuild = ()=>{
+    const cols = JSON.parse(el.dataset.colors);
+    el.innerHTML = "";
+    cols.forEach((c,i)=>{
+      const wrap = document.createElement("span"); wrap.className="colorchip";
+      const inp = document.createElement("input"); inp.type="color"; inp.value=c;
+      inp.oninput = ()=>{ cols[i]=inp.value; el.dataset.colors=JSON.stringify(cols); onChange(); };
+      wrap.appendChild(inp);
+      if(cols.length>1){
+        const x = document.createElement("button"); x.className="x"; x.textContent="✕";
+        x.onclick=()=>{ cols.splice(i,1); el.dataset.colors=JSON.stringify(cols); rebuild(); onChange(); };
+        wrap.appendChild(x);
+      }
+      el.appendChild(wrap);
+    });
+    if(cols.length<4){
+      const add = document.createElement("button"); add.className="add"; add.textContent="+";
+      add.title="Add gradient color";
+      add.onclick=()=>{ cols.push(cols[cols.length-1]); el.dataset.colors=JSON.stringify(cols); rebuild(); onChange(); };
+      el.appendChild(add);
+    }
+  };
+  rebuild();
+}
+const getColors = el => JSON.parse(el.dataset.colors);
+
+/* ---------- params ---------- */
+function collect(){
+  return {
+    text: $("text").value,
+    font_path: fontPath,
+    font_size: +$("fontSize").value,
+    canvas_w: +$("cw").value, canvas_h: +$("ch").value,
+    stroke_px: +$("strokePx").value,
+    tracking: +$("tracking").value,
+    baseline_offset: +$("baseOff").value,
+    extra_gap: +$("extraGap").value,
+    fill: {mode:$("fillMode").dataset.value, colors:getColors($("fillColors")), cycles:+$("fillCycles").value},
+    stroke:{mode:$("strokeMode").dataset.value, colors:getColors($("strokeColors")), cycles:+$("strokeCycles").value},
+    bg: {transparent:$("bgTransparent").checked, color:$("bgColor").value},
+    symbol:{replace:$("symReplace").checked, char:$("symChar").value, shape:$("symShape").value, scale:+$("symScale").value/100, inner:0.3},
+    speed_px_s:+$("speed").value, delay_ms:+$("delay").value,
+    direction:$("dirSeg").dataset.value,
+    threshold:+$("threshold").value,
+    palette_colors:+$("palette").value,
+    dither:$("dither").checked,
+  };
+}
+
+/* ---------- preview render ---------- */
+let renderSeq = 0;
+async function renderStrip(){
+  if(!fontPath) return;
+  const seq = ++renderSeq;
+  $("veil").classList.add("show");
+  try{
+    const m = await api("/api/strip", collect());
+    if(seq !== renderSeq) return;
+    meta = m;
+    const img = new Image();
+    img.onload = ()=>{ strip = img; sizeCanvas(); };
+    img.src = m.png;
+    $("stats").innerHTML =
+      `<span class="chip" data-tip="The true scrolling speed of the finished GIF. It can differ slightly from the Speed slider because the movement is rounded to whole pixels per frame — that rounding is what keeps the loop perfectly smooth."><b>${m.actual_speed.toFixed(0)}</b> px/s actual</span>`+
+      `<span class="chip" data-tip="How many pixels the text moves between one picture (frame) and the next."><b>${m.step}</b> px/frame</span>`+
+      `<span class="chip" data-tip="Frames per second — how many pictures per second the GIF shows. More = smoother but bigger file."><b>${(1000/m.delay).toFixed(1)}</b> fps</span>`+
+      `<span class="chip" data-tip="How many pictures make up one full loop. More frames = a bigger file."><b>${m.frames}</b> frames</span>`+
+      `<span class="chip" data-tip="How long the GIF plays before it repeats from the start.">loop <b>${(m.frames*m.delay/1000).toFixed(2)}s</b></span>`+
+      `<span class="chip" data-tip="The width of one full copy of your text, in pixels. The GIF scrolls exactly this far and then repeats — that's what makes the loop seamless.">period <b>${m.W}px</b></span>`;
+    $("warnings").innerHTML = (m.warnings||[]).map(w=>`<span class="chip warn">⚠ ${w}</span>`).join("");
+    savePrefs();
+  }catch(e){
+    if(seq === renderSeq) toast(e.message);
+  }finally{
+    if(seq === renderSeq) $("veil").classList.remove("show");
+  }
+}
+const renderDebounced = debounce(renderStrip, 350);
+
+function sizeCanvas(){
+  if(!meta) return;
+  const cv = $("cv");
+  cv.width = meta.cw; cv.height = meta.H;
+  const z = $("zoom").value;
+  cv.style.width = z==="fit" ? "100%" : (meta.cw * +z) + "px";
+}
+
+/* ---------- animation ---------- */
+let offset = 0, acc = 0, last = performance.now();
+function tick(now){
+  requestAnimationFrame(tick);
+  const cv = $("cv"), ctx = cv.getContext("2d");
+  if(!strip || !meta){ return; }
+  if(playing){
+    acc += now - last;
+    while(acc >= meta.delay){
+      acc -= meta.delay;
+      offset = (offset + (($("dirSeg").dataset.value==="right") ? -meta.step : meta.step) + meta.W) % meta.W;
+    }
+  }
+  last = now;
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0,0,cv.width,cv.height);
+  for(let x = -offset; x < cv.width; x += meta.W){
+    ctx.drawImage(strip, x, 0);
+    if($("seamMark").checked && x > -meta.W){
+      ctx.fillStyle = "rgba(77,141,240,.65)";
+      ctx.fillRect(x, 0, 1, cv.height);
+    }
+  }
+}
+requestAnimationFrame(t=>{ last=t; tick(t); });
+
+/* ---------- export ---------- */
+async function doExport(){
+  const btns = [$("exportBtn"), $("exportBtnTop")];
+  btns.forEach(b=>{ b.disabled=true; b.textContent="Exporting…"; });
+  $("result").classList.remove("show");
+  try{
+    const res = await api("/api/export", {
+      params: collect(),
+      filename: $("filename").value,
+      optimize: {enabled:$("gsEnable").checked, level:+$("gsLevel").value, lossy:+$("gsLossy").value},
+    });
+    const mb = b => (b/1024/1024).toFixed(2)+" MB";
+    const seam = res.seam.exact ? "✓ seam pixel-exact" :
+      `⚠ seam diff: alpha ${res.seam.alpha_diff}, rgb ${res.seam.rgb_diff}`;
+    $("result").innerHTML =
+      `<span class="big">${mb(res.bytes)} · ${res.frames} frames · ${res.loop_seconds.toFixed(2)}s loop</span>`+
+      `<span>${res.gifsicle_used ? `gifsicle: ${mb(res.raw_bytes)} → ${mb(res.bytes)}` : "gifsicle not used"} · ${seam}</span>`+
+      `<span>saved to <code>${res.file}</code></span>`+
+      `<span><a href="${res.url}" download>⬇ Download</a> &nbsp;·&nbsp; <a href="#" id="revealLink">📂 Show in folder</a></span>`;
+    $("revealLink").onclick = async ev=>{
+      ev.preventDefault();
+      try{ await api("/api/reveal", {file:res.file}); }catch(e){ toast(e.message); }
+    };
+    $("result").classList.add("show");
+    toast("Exported " + mb(res.bytes), true);
+  }catch(e){
+    toast("Export failed: " + e.message);
+  }finally{
+    btns.forEach(b=>{ b.disabled=false; b.textContent="Export GIF"; });
+  }
+}
+
+/* ---------- fonts ---------- */
+function renderFontList(filter){
+  const list = $("fontList");
+  const q = (filter||"").toLowerCase();
+  const items = FONTS.filter(f => (f.name+" "+f.style).toLowerCase().includes(q)).slice(0, 400);
+  list.innerHTML = "";
+  items.forEach(f=>{
+    const d = document.createElement("div");
+    d.innerHTML = `${f.name} <small>${f.style}</small>`;
+    if(f.path===fontPath) d.classList.add("sel");
+    d.onclick = ()=>{ selectFont(f); list.classList.remove("open"); };
+    list.appendChild(d);
+  });
+  if(!items.length){ list.innerHTML = `<div class="hint" style="padding:8px 12px">No matches</div>`; }
+}
+function selectFont(f){
+  fontPath = f.path;
+  $("fontSearch").value = "";
+  $("fontCurrent").textContent = `Current: ${f.name} ${f.style} — ${f.path}`;
+  renderStrip();
+}
+async function uploadFontFile(file){
+  try{
+    const buf = await file.arrayBuffer();
+    const r = await fetch("/api/uploadfont", {method:"POST", headers:{"X-Filename":file.name}, body:buf});
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.error);
+    FONTS = FONTS.concat(j.added).sort((a,b)=>a.name.localeCompare(b.name));
+    selectFont(j.added[0]);
+    toast(`Added ${j.added[0].name}`, true);
+  }catch(e){ toast("Font upload failed: " + e.message); }
+}
+
+/* ---------- prefs ---------- */
+function savePrefs(){
+  try{ localStorage.setItem("tickerforge", JSON.stringify({params:collect(),
+    filename:$("filename").value, gs:{en:$("gsEnable").checked, lvl:$("gsLevel").value, lossy:$("gsLossy").value}})); }catch(e){}
+}
+function loadPrefs(){
+  try{ return JSON.parse(localStorage.getItem("tickerforge")); }catch(e){ return null; }
+}
+
+/* ---------- wiring ---------- */
+function bindRange(id, outId, suffix, fmt){
+  $(id).addEventListener("input", ()=>{
+    $(outId).textContent = fmt ? fmt($(id).value) : $(id).value + suffix;
+    renderDebounced();
+  });
+  $(outId).textContent = fmt ? fmt($(id).value) : $(id).value + suffix;
+}
+
+async function init(){
+  const st = await (await fetch("/api/state")).json();
+  FONTS = st.fonts;
+  $("gifsicleBadge").textContent = "gifsicle: " + (st.gifsicle ? "found ✓" : "not installed");
+  $("gifsicleBadge").classList.toggle("on", st.gifsicle);
+  if(!st.gifsicle){ $("gsEnable").checked = false; $("gsEnable").disabled = true; $("gsLevel").disabled = true; $("gsLossy").disabled = true; }
+
+  SYMBOLS.forEach(s=>{
+    const b = document.createElement("button"); b.type="button"; b.textContent=s;
+    b.onclick=()=>{
+      const t = $("text"), st0 = t.selectionStart, en = t.selectionEnd;
+      t.value = t.value.slice(0,st0) + s + t.value.slice(en);
+      t.selectionStart = t.selectionEnd = st0 + s.length; t.focus();
+      renderDebounced();
+    };
+    $("symRow").appendChild(b);
+  });
+
+  const modes = [["solid","Solid"],["gradient_h","Gradient ⇆"],["gradient_v","Gradient ⇵"]];
+  segControl($("fillMode"), modes, "solid", v=>{ $("fillCyclesWrap").style.display = v==="gradient_h"?"":"none"; renderDebounced(); });
+  segControl($("strokeMode"), modes, "gradient_h", v=>{ $("strokeCyclesWrap").style.display = v==="gradient_h"?"":"none"; renderDebounced(); });
+  $("strokeCyclesWrap").style.display = "";
+  segControl($("dirSeg"), [["left","◀ leftward"],["right","rightward ▶"]], "left", renderDebounced);
+
+  colorChips($("fillColors"), ["#ffffff"], renderDebounced);
+  colorChips($("strokeColors"), ["#ff5fa2","#5fd8ff"], renderDebounced);
+
+  bindRange("fontSize","fontSizeO","px"); bindRange("tracking","trackingO","px");
+  bindRange("baseOff","baseOffO","px"); bindRange("strokePx","strokePxO","px");
+  bindRange("speed","speedO","px/s"); bindRange("extraGap","extraGapO","px");
+  bindRange("palette","paletteO",""); bindRange("threshold","thresholdO","");
+  bindRange("symScale","symScaleO","%");
+  bindRange("gsLossy","gsLossyO","", v=>{ $("lossyWarn").style.display = +v>0?"":"none"; return +v>0? v : "off"; });
+
+  ["text","symReplace","symChar","symShape","delay","bgTransparent","bgColor","dither",
+   "fillCycles","strokeCycles","cw","ch"].forEach(id=>{
+    $(id).addEventListener("input", renderDebounced);
+    $(id).addEventListener("change", renderDebounced);
+  });
+  $("preset").addEventListener("change", ()=>{
+    const v = $("preset").value;
+    if(v!=="custom"){ const [w,h]=v.split("x"); $("cw").value=w; $("ch").value=h; renderDebounced(); }
+  });
+  ["cw","ch"].forEach(id=>$(id).addEventListener("input", ()=>{ $("preset").value="custom"; }));
+
+  $("zoom").addEventListener("change", sizeCanvas);
+  $("playBtn").onclick = ()=>{ playing=!playing; $("playBtn").textContent = playing? "⏸ Pause" : "▶ Play"; };
+  $("exportBtn").onclick = doExport; $("exportBtnTop").onclick = doExport;
+
+  $("fontSearch").addEventListener("focus", ()=>{ renderFontList($("fontSearch").value); $("fontList").classList.add("open"); });
+  $("fontSearch").addEventListener("input", ()=>{ renderFontList($("fontSearch").value); $("fontList").classList.add("open"); });
+  document.addEventListener("click", e=>{ if(!e.target.closest(".fontpick")) $("fontList").classList.remove("open"); });
+
+  $("gfAdd").onclick = async ()=>{
+    const q = $("gfQuery").value.trim();
+    if(!q) return;
+    $("gfAdd").disabled = true; $("gfAdd").textContent = "…";
+    try{
+      const j = await api("/api/googlefont", {query:q});
+      FONTS = FONTS.concat(j.added).sort((a,b)=>a.name.localeCompare(b.name));
+      selectFont(j.added[0]);
+      toast(`Added ${j.added.map(f=>f.name+" "+f.style).join(", ")}`, true);
+      $("gfQuery").value = "";
+    }catch(e){ toast("Google Font: " + e.message); }
+    finally{ $("gfAdd").disabled = false; $("gfAdd").textContent = "Add"; }
+  };
+  $("upBtn").onclick = ()=>$("upFile").click();
+  $("upFile").addEventListener("change", ()=>{ if($("upFile").files[0]) uploadFontFile($("upFile").files[0]); });
+  document.addEventListener("dragover", e=>e.preventDefault());
+  document.addEventListener("drop", e=>{
+    e.preventDefault();
+    const f = e.dataTransfer.files[0];
+    if(f && /\.(ttf|otf|ttc)$/i.test(f.name)) uploadFontFile(f);
+  });
+
+  // restore saved state
+  const prefs = loadPrefs();
+  if(prefs && prefs.params){
+    const p = prefs.params;
+    try{
+      $("text").value = p.text; $("fontSize").value = p.font_size;
+      $("cw").value = p.canvas_w; $("ch").value = p.canvas_h;
+      $("strokePx").value = p.stroke_px; $("tracking").value = p.tracking;
+      $("baseOff").value = p.baseline_offset; $("extraGap").value = p.extra_gap;
+      $("speed").value = p.speed_px_s; $("delay").value = p.delay_ms;
+      $("threshold").value = p.threshold; $("palette").value = p.palette_colors;
+      $("dither").checked = p.dither; $("bgTransparent").checked = p.bg.transparent;
+      $("bgColor").value = p.bg.color;
+      $("symReplace").checked = p.symbol.replace; $("symChar").value = p.symbol.char;
+      $("symShape").value = p.symbol.shape; $("symScale").value = Math.round(p.symbol.scale*100);
+      segControl($("fillMode"), modes, p.fill.mode, v=>{ $("fillCyclesWrap").style.display = v==="gradient_h"?"":"none"; renderDebounced(); });
+      segControl($("strokeMode"), modes, p.stroke.mode, v=>{ $("strokeCyclesWrap").style.display = v==="gradient_h"?"":"none"; renderDebounced(); });
+      segControl($("dirSeg"), [["left","◀ leftward"],["right","rightward ▶"]], p.direction, renderDebounced);
+      $("fillCyclesWrap").style.display = p.fill.mode==="gradient_h"?"":"none";
+      $("strokeCyclesWrap").style.display = p.stroke.mode==="gradient_h"?"":"none";
+      $("fillCycles").value = p.fill.cycles; $("strokeCycles").value = p.stroke.cycles;
+      colorChips($("fillColors"), p.fill.colors, renderDebounced);
+      colorChips($("strokeColors"), p.stroke.colors, renderDebounced);
+      if(prefs.filename) $("filename").value = prefs.filename;
+      document.querySelectorAll("label.row output").forEach(o=>{});
+      ["fontSize","tracking","baseOff","strokePx","speed","extraGap","palette","threshold","symScale"].forEach(id=>$(id).dispatchEvent(new Event("input")));
+      if(p.font_path && FONTS.some(f=>f.path===p.font_path)) fontPath = p.font_path;
+    }catch(e){ console.warn("prefs restore failed", e); }
+  }
+
+  // pick a starting font
+  if(!fontPath){
+    const pref = FONTS.find(f=>/conthrax/i.test(f.name)) || FONTS.find(f=>/^(Arial|Helvetica)$/i.test(f.name)) || FONTS[0];
+    if(pref) fontPath = pref.path;
+  }
+  const cur = FONTS.find(f=>f.path===fontPath);
+  if(cur) $("fontCurrent").textContent = `Current: ${cur.name} ${cur.style} — ${cur.path}`;
+  renderStrip();
+}
+init().catch(e=>toast("Init failed: " + e.message));
+</script>
+</body>
+</html>
