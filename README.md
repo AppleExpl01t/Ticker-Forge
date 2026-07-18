@@ -33,91 +33,97 @@ It also:
   what exports;
 - runs **100% locally**. No uploads, no accounts, no watermarks.
 
-## Get it running — step by step (no experience needed)
+## Get it running on your computer — step by step (no experience needed)
 
-Everyone starts the same way, no matter which computer you have:
+You run Ticker Forge directly on your own computer from its source code.
+That sounds technical, but it's really just: get the code, install Python,
+copy-paste two commands. Nothing is uploaded anywhere — everything happens
+on your machine.
+
+**First, get the code (same for every computer):**
 
 1. Open a web browser (Chrome, Edge, Safari — any of them) and go to
-   **<https://github.com/AppleExpl01t/Ticker-Forge>**. That page is this
-   project's home — every step below starts from there.
+   **<https://github.com/AppleExpl01t/Ticker-Forge>**. The page you're
+   looking at is this project's home.
+2. Click the green **<> Code** button near the top of the page, then click
+   **Download ZIP**. A file called `Ticker-Forge-main.zip` lands in your
+   **Downloads** folder.
+3. Unzip it:
+   - **Windows:** right-click the zip → **Extract All…** → **Extract**
+   - **Mac:** double-click the zip
+   - **Linux:** right-click the zip → **Extract Here**
+
+   You now have a folder called **Ticker-Forge-main**. That's the whole app.
+
+Now follow the part for your computer:
 
 ### Windows
 
-1. Sign in to GitHub (or create a free account at
-   [github.com/signup](https://github.com/signup)) — the download button in
-   step 4 only works while you're signed in.
-2. On the project page, click the **Actions** tab along the top.
-3. In the list of runs, click the newest **"Build Windows exe"** entry that
-   has a green ✓ next to it.
-4. Scroll to the **Artifacts** box at the bottom of that page and click
-   **TickerForge-windows-exe**. A `.zip` file downloads to your **Downloads**
-   folder.
-5. Open your Downloads folder, right-click the zip file → **Extract All…** →
-   **Extract**.
-6. Open the extracted folder and double-click **Ticker Forge.exe**.
-7. If a blue box saying *"Windows protected your PC"* appears, click
-   **More info**, then **Run anyway**. (Windows shows this for any app that
-   isn't from the Microsoft Store — nothing is wrong.)
+4. Install Python: go to
+   [python.org/downloads](https://www.python.org/downloads/), click the big
+   yellow **Download Python** button, and open the installer.
+   **Important:** on the installer's first screen, tick the little box that
+   says **"Add python.exe to PATH"** *before* clicking **Install Now**.
+   (That box is what lets the commands below work.)
+5. Open the **Ticker-Forge-main** folder in File Explorer, click once in the
+   **address bar** at the top (where the folder location is shown), type
+   `cmd` and press **Enter**. A black command window opens, already pointed
+   at the right folder.
+6. Copy-paste this line into the black window, press **Enter**, and wait for
+   it to finish (it downloads the parts the app needs — one-time only):
 
-Done — the app opens in its own window. No installation, no other software
-needed.
+   ```
+   pip install pillow numpy pywebview
+   ```
+
+7. Copy-paste this and press **Enter**:
+
+   ```
+   python app.py
+   ```
+
+The app opens in its own window. From now on you only need steps 5 and 7.
 
 ### macOS
 
-**The easy way — a ready-made app** (if one is listed):
-
-1. On the project page, look for **Releases** on the right-hand side and
-   click it.
-2. Download the newest **TickerForge-macos-…zip** and double-click it in
-   your Downloads folder to unzip.
-3. Right-click (or hold Control and click) **Ticker Forge.app** → **Open** →
-   **Open**. You only have to do this once — macOS is cautious about apps
-   that don't come from the App Store. After that, open it like any app.
-
-**No release listed? Run it from the source code** (about 5 minutes):
-
-1. Install Python: go to
+4. Install Python: go to
    [python.org/downloads](https://www.python.org/downloads/), click the big
-   download button, open the installer and click through it.
-2. Back on the project page, click the green **<> Code** button →
-   **Download ZIP**, then double-click the zip in Downloads to unzip it.
-3. Open **Terminal**: press **Cmd + Space**, type `terminal`, press Enter.
-   (It's just a window you type commands into.)
-4. Type `cd ` (with a space after it), then **drag the unzipped
-   Ticker-Forge folder from Finder into the Terminal window** — its location
-   appears automatically. Press **Enter**.
-5. Copy-paste this line into Terminal and press Enter, then wait for it to
-   finish:
+   yellow **Download Python** button, open the downloaded installer and
+   click through it (Continue → Continue → Install).
+5. Open **Terminal**: press **Cmd + Space**, type `terminal`, press
+   **Enter**. (It's just a window you type commands into.)
+6. Type `cd ` (the letters c, d, then a space), then **drag the
+   Ticker-Forge-main folder from your Downloads into the Terminal window** —
+   its location appears by itself. Press **Enter**.
+7. Copy-paste this line into Terminal, press **Enter**, and wait for it to
+   finish (one-time only):
 
    ```sh
    pip3 install pillow numpy pywebview
    ```
 
-6. Copy-paste this and press Enter:
+8. Copy-paste this and press **Enter**:
 
    ```sh
    python3 app.py
    ```
 
-The app opens in its own window. Next time, you only need steps 3, 4 and 6.
+The app opens in its own window. From now on you only need steps 5, 6 and 8.
 
 ### Linux
 
-1. On the project page, click the green **<> Code** button →
-   **Download ZIP**, and extract it (right-click → *Extract Here* in most
-   file managers).
-2. Install Python and pip if you don't have them — in a terminal:
+4. Install Python and pip if you don't have them — open a terminal and run:
    - Debian / Ubuntu / Mint: `sudo apt install python3 python3-pip`
    - Fedora: `sudo dnf install python3 python3-pip`
-3. In the terminal, go into the extracted folder and install the two
-   libraries the app needs:
+5. Go into the extracted folder and install the two libraries the app needs
+   (one-time only):
 
    ```sh
    cd ~/Downloads/Ticker-Forge-main
    pip3 install pillow numpy
    ```
 
-4. Start the app:
+6. Start the app:
 
    ```sh
    python3 app.py
@@ -126,6 +132,11 @@ The app opens in its own window. Next time, you only need steps 3, 4 and 6.
    It opens in your web browser automatically. Optional extras:
    `pip3 install pywebview` gives it its own window instead of a browser
    tab, and `sudo apt install gifsicle` makes exported files smaller.
+
+> **Want a single double-clickable app file instead?** After the steps
+> above work, see [Build a portable app yourself](#build-a-portable-app-yourself)
+> below — two more commands turn it into a standalone
+> `Ticker Forge.exe` / `.app` you can put anywhere.
 
 ## What it does (features)
 
