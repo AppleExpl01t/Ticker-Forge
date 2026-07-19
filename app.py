@@ -286,8 +286,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/strip":
                 p = self._json_body()
-                png, meta = engine.preview_png(p)
+                png, bg_png, meta = engine.preview_png(p)
                 meta["png"] = "data:image/png;base64," + base64.b64encode(png).decode()
+                meta["bg_png"] = ("data:image/png;base64," +
+                                  base64.b64encode(bg_png).decode()) if bg_png else None
                 self._send(200, meta)
             elif path == "/api/export":
                 body = self._json_body()

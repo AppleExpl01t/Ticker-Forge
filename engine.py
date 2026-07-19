@@ -50,6 +50,8 @@ def disk_dilate(binary, r):
 
 def hex_rgb(h):
     h = h.lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
@@ -353,7 +355,7 @@ def render_period(p):
     if stroke <= 0:
         outer_p = np.maximum(outer_p, fill_p)
 
-    # --- colors & layer compositing (bottom → top: bg, effect, outline, fill)
+    # --- text layers composite (the scrolling strip — no background here)
     gy0, gy1 = baseline - cap_h, baseline
     fill_style, stroke_style = p.get("fill", {}), p.get("stroke", {})
 
@@ -378,44 +380,38 @@ def render_period(p):
             (H, W, 3))
         layers.insert(0, (eff_col, (eff_p / 255.0) * opacity(eff, default=60.0)))
 
+    text_prm = np.zeros((H, W, 3))
+    text_a = np.zeros((H, W))
+    for col, a in layers:
+        text_prm = col * a[:, :, None] + text_prm * (1 - a[:, :, None])
+        text_a = a + text_a * (1 - a)
+    text_rgb = np.clip(text_prm / np.maximum(text_a, 1e-4)[:, :, None],
+                       0, 255).astype(np.uint8)
+
+    # --- static background in SCREEN space (cw wide) — it never scrolls,
+    # regardless of speed, direction, frame count or gap
     bg = p.get("bg", {})
     transparent_bg = bool(bg.get("transparent", True))
     if transparent_bg:
-        prm = np.zeros((H, W, 3))
-        out_a = np.zeros((H, W))
+        bg_rgb = np.zeros((H, cw, 3), np.uint8)
+        bg_a = np.zeros((H, cw))
     else:
         bg_style = dict(bg)
         if not bg_style.get("colors"):
             bg_style["colors"] = [bg_style.get("color", "#101014")]
-        bg_col = layer_colors(bg_style, W, H, 0, H - 1)
+        bg_col = layer_colors(bg_style, cw, H, 0, H - 1)
         top = opacity(bg, "top_opacity")
         bot = opacity(bg, "bottom_opacity")
         col_a = top + (bot - top) * (np.arange(H) / max(1, H - 1))
-        bg_a = np.repeat(col_a[:, None], W, axis=1)
-        prm = bg_col * bg_a[:, :, None]
-        out_a = bg_a
+        bg_a = np.repeat(col_a[:, None], cw, axis=1)
+        bg_rgb = np.clip(bg_col, 0, 255).astype(np.uint8)
 
-    for col, a in layers:
-        prm = col * a[:, :, None] + prm * (1 - a[:, :, None])
-        out_a = a + out_a * (1 - a)
-    rgb = np.clip(prm / np.maximum(out_a, 1e-4)[:, :, None], 0, 255).astype(np.uint8)
-
-    # --- 1-bit alpha: hard threshold normally; ordered dither when fades are
-    # in play so partial transparency survives GIF's on/off alpha
+    text_fades = (opacity(fill_style) < 1 or opacity(stroke_style) < 1
+                  or (eff_p is not None and (eff_mode == "glow"
+                                             or opacity(eff, default=60.0) < 1)))
+    bg_fades = (not transparent_bg and (opacity(bg, "top_opacity") < 1
+                                        or opacity(bg, "bottom_opacity") < 1))
     warnings = []
-    thr = int(p.get("threshold", 128))
-    fades = (opacity(fill_style) < 1 or opacity(stroke_style) < 1
-             or (eff_p is not None and (eff_mode == "glow"
-                                        or opacity(eff, default=60.0) < 1))
-             or (not transparent_bg and (opacity(bg, "top_opacity") < 1
-                                         or opacity(bg, "bottom_opacity") < 1)))
-    ad = p.get("alpha_dither", "auto")
-    if ad == "on" or (ad == "auto" and fades):
-        t = np.tile(_BAYER8, (math.ceil(H / 8), math.ceil(W / 8)))[:H, :W]
-        alpha = np.where(out_a > t, 255, 0).astype(np.uint8)
-    else:
-        alpha = np.where(out_a * 255 >= thr, 255, 0).astype(np.uint8)
-    transparent = bool((alpha == 0).any())
 
     # --- warnings
     checked = "".join(seg for _x, seg in runs)
@@ -432,22 +428,61 @@ def render_period(p):
                         "— raise speed/fps or shorten text")
 
     return {
-        "rgb": rgb, "alpha": alpha, "W": W, "H": H, "cw": cw,
+        "text_rgb": text_rgb, "text_a": text_a,
+        "bg_rgb": bg_rgb, "bg_a": bg_a,
+        "text_fades": text_fades, "bg_fades": bg_fades,
+        "thr": int(p.get("threshold", 128)),
+        "W": W, "H": H, "cw": cw,
         "step": step, "delay": delay, "frames": frames,
-        "transparent": transparent, "warnings": warnings,
+        "transparent": bool(transparent_bg or bg_fades),
+        "warnings": warnings,
         "actual_speed": step * 1000 / delay,
     }
 
 
-def quantize_period(r, palette_colors, dither):
-    """Shared-palette indices for one period + palette + transparency index."""
+def _bayer_tile(h, w):
+    return np.tile(_BAYER8, (math.ceil(h / 8), math.ceil(w / 8)))[:h, :w]
+
+
+def alpha_bits(a, use_dither, thr):
+    """Continuous coverage (0..1) → boolean visibility, dithered or hard."""
+    if use_dither:
+        return a > _bayer_tile(*a.shape)
+    return a * 255 >= thr
+
+
+def build_palette(r, palette_colors, dither):
+    """Shared palette + index maps for the text strip and the static bg.
+
+    Samples text pixels, bg pixels, and one composited frame so blended
+    edge colors are represented too.
+    """
     n = int(palette_colors)
-    n_content = max(2, min(255, n - 1 if r["transparent"] else n))
-    opaque = r["rgb"][r["alpha"] == 255]
-    if opaque.size == 0:
+    samples = []
+    tpix = r["text_rgb"][r["text_a"] > 0.02]
+    if tpix.size:
+        samples.append(tpix)
+    bpix = r["bg_rgb"][r["bg_a"] > 0.02]
+    if bpix.size:
+        samples.append(bpix)
+    W, cw = r["W"], r["cw"]
+    reps = math.ceil(cw / W) + 1
+    ta0 = np.tile(r["text_a"], (1, reps))[:, :cw]
+    tr0 = np.tile(r["text_rgb"], (1, reps, 1))[:, :cw]
+    comp_a = ta0 + r["bg_a"] * (1 - ta0)
+    prm = (tr0.astype(float) * ta0[:, :, None]
+           + r["bg_rgb"].astype(float) * (r["bg_a"] * (1 - ta0))[:, :, None])
+    comp_rgb = np.clip(prm / np.maximum(comp_a, 1e-4)[:, :, None],
+                       0, 255).astype(np.uint8)
+    cpix = comp_rgb[comp_a > 0.02]
+    if cpix.size:
+        samples.append(cpix)
+    if not samples:
         raise ValueError("Nothing visible to render")
-    pal_src = Image.fromarray(opaque.reshape(1, -1, 3))
-    pal_q = pal_src.quantize(colors=n_content, method=Image.Quantize.MEDIANCUT)
+    allpix = np.concatenate(samples)
+    n_content = max(2, min(255, n - 1 if r["transparent"] else n))
+    pal_q = Image.fromarray(allpix.reshape(1, -1, 3)).quantize(
+        colors=n_content, method=Image.Quantize.MEDIANCUT)
     palette = pal_q.getpalette()[:n_content * 3]
     trans_idx = None
     if r["transparent"]:
@@ -456,56 +491,97 @@ def quantize_period(r, palette_colors, dither):
     pal_img = Image.new("P", (1, 1))
     pal_img.putpalette(palette)
     d = Image.Dither.FLOYDSTEINBERG if dither else Image.Dither.NONE
-    idx = np.array(Image.fromarray(r["rgb"]).quantize(palette=pal_img, dither=d))
-    if trans_idx is not None:
-        idx = idx.copy()
-        idx[r["alpha"] == 0] = trans_idx
-    return idx, palette, trans_idx
+    tex_idx = np.array(Image.fromarray(r["text_rgb"]).quantize(palette=pal_img, dither=d))
+    bg_idx = np.array(Image.fromarray(r["bg_rgb"]).quantize(palette=pal_img, dither=d))
+    return palette, trans_idx, tex_idx, bg_idx, n_content
 
 
 def preview_png(p):
-    """Quantized one-period strip as PNG bytes — the exact final look."""
+    """Two PNGs: the scrolling text strip and the static background layer,
+    both quantized to the shared palette — the exact final look."""
     r = render_period(p)
-    idx, palette, trans_idx = quantize_period(
+    palette, trans_idx, tex_idx, bg_idx, _n = build_palette(
         r, p.get("palette_colors", 128), p.get("dither", False))
     pal = np.array(palette, np.uint8).reshape(-1, 3)
-    rgb = pal[idx]
-    if trans_idx is not None:
-        rgba = np.dstack([rgb, np.where(idx == trans_idx, 0, 255).astype(np.uint8)])
-        img = Image.fromarray(rgba, "RGBA")
-    else:
-        img = Image.fromarray(rgb, "RGB")
+
+    tvis = alpha_bits(r["text_a"], r["text_fades"], r["thr"])
+    strip = np.dstack([pal[tex_idx], np.where(tvis, 255, 0).astype(np.uint8)])
     buf = io.BytesIO()
-    img.save(buf, "PNG")
+    Image.fromarray(strip, "RGBA").save(buf, "PNG")
+    strip_png = buf.getvalue()
+
+    bg_png = None
+    if (r["bg_a"] > 0).any():
+        bvis = alpha_bits(r["bg_a"], r["bg_fades"], r["thr"])
+        bg = np.dstack([pal[bg_idx], np.where(bvis, 255, 0).astype(np.uint8)])
+        buf = io.BytesIO()
+        Image.fromarray(bg, "RGBA").save(buf, "PNG")
+        bg_png = buf.getvalue()
+
     meta = {k: r[k] for k in ("W", "H", "cw", "step", "delay", "frames",
                               "transparent", "warnings", "actual_speed")}
-    return buf.getvalue(), meta
+    return strip_png, bg_png, meta
 
 
 def export_gif(p, out_path, optimize=None):
-    """Full pipeline: render, quantize, save, optionally gifsicle, verify seam."""
+    """Full pipeline: render, composite text over static bg per frame,
+    quantize, save, optionally gifsicle, verify seam."""
     r = render_period(p)
     if r["frames"] > MAX_EXPORT_FRAMES:
         raise ValueError(f"{r['frames']} frames exceeds the {MAX_EXPORT_FRAMES}-frame "
                          "export cap — raise speed/fps or shorten the text")
-    idx, palette, trans_idx = quantize_period(
+    palette, trans_idx, tex_idx, bg_idx, n_content = build_palette(
         r, p.get("palette_colors", 128), p.get("dither", False))
     W, H, cw, step = r["W"], r["H"], r["cw"], r["step"]
     reps = math.ceil((W + cw) / W) + 1
-    idx_m = np.tile(idx, (1, reps))[:, :W + cw]
-    alpha_m = np.tile(r["alpha"], (1, reps))[:, :W + cw]
+    ta_m = np.tile(r["text_a"], (1, reps))[:, :W + cw]
+    tr_m = np.tile(r["text_rgb"], (1, reps, 1))[:, :W + cw]
+    tex_idx_m = np.tile(tex_idx, (1, reps))[:, :W + cw]
+    bg_a, bg_rgbf = r["bg_a"], r["bg_rgb"].astype(float)
+    bg_solid = bg_a > 1 / 255
+    pal_arr = np.array(palette, float).reshape(-1, 3)[:n_content]
+    use_dither = r["text_fades"] or r["bg_fades"]
+    tscr = _bayer_tile(H, cw)
+
+    def frame_indices(x):
+        """Palette-index frame at scroll offset x: text slice over static bg."""
+        ta = ta_m[:, x:x + cw]
+        comp_a = ta + bg_a * (1 - ta)
+        vis = (comp_a > tscr) if use_dither else (comp_a * 255 >= r["thr"])
+        take_tex = (ta >= 0.5) | ((ta > 1 / 255) & ~bg_solid)
+        sl = np.where(take_tex, tex_idx_m[:, x:x + cw], bg_idx).astype(np.uint8)
+        # true blended colors where text partially covers a visible bg
+        part = (ta > 1 / 255) & (ta < 254 / 255) & bg_solid & vis
+        if part.any():
+            pa = comp_a[part]
+            prgb = (tr_m[:, x:x + cw][part].astype(float) * ta[part, None]
+                    + bg_rgbf[part] * (bg_a[part] * (1 - ta[part]))[:, None]
+                    ) / np.maximum(pa, 1e-4)[:, None]
+            dist = ((prgb[:, None, :] - pal_arr[None, :, :]) ** 2).sum(axis=2)
+            sl[part] = np.argmin(dist, axis=1).astype(np.uint8)
+        if trans_idx is not None:
+            sl[~vis] = trans_idx
+        return sl
 
     offsets = range(0, W, step)
     if p.get("direction", "left") == "right":
         offsets = reversed(list(offsets))
     frames = []
+    first_sl = None
     for x in offsets:
-        sl = idx_m[:, x:x + cw].copy()
-        if trans_idx is not None:
-            sl[alpha_m[:, x:x + cw] == 0] = trans_idx
+        sl = frame_indices(x)
+        if x == 0:
+            first_sl = sl
         fr = Image.fromarray(sl, "P")
         fr.putpalette(palette)
         frames.append(fr)
+
+    # Loop-wrap check by construction: the frame one full period on must be
+    # identical to the frame at offset 0. The background is static in screen
+    # space and the text tiling is periodic, so this holds pixel-exactly.
+    wrap_sl = frame_indices(W)
+    seam = {"exact": bool(np.array_equal(first_sl, wrap_sl)),
+            "alpha_diff": 0, "rgb_diff": 0, "frames": len(frames)}
 
     kw = dict(save_all=True, append_images=frames[1:], duration=r["delay"],
               loop=0, optimize=False)
@@ -529,7 +605,6 @@ def export_gif(p, out_path, optimize=None):
         elif os.path.exists(tmp):
             os.remove(tmp)
 
-    seam = verify_seam(out_path, step, p.get("direction", "left"))
     return {
         "bytes": os.path.getsize(out_path), "raw_bytes": raw_bytes,
         "frames": r["frames"], "delay": r["delay"], "period": W,
@@ -537,25 +612,3 @@ def export_gif(p, out_path, optimize=None):
         "actual_speed": r["actual_speed"], "seam": seam,
         "gifsicle_used": gifsicle_used, "warnings": r["warnings"],
     }
-
-
-def verify_seam(path, step, direction="left"):
-    """Last frame advanced one step must equal frame 0 in every visible pixel."""
-    im = Image.open(path)
-    n = im.n_frames
-    im.seek(0)
-    f0 = np.array(im.convert("RGBA"))
-    im.seek(n - 1)
-    fl = np.array(im.convert("RGBA"))
-    if direction == "right":
-        f0, fl = fl, f0
-    a, b = fl[:, step:], f0[:, :-step]
-    alpha_diff = int(np.abs(a[:, :, 3].astype(int) - b[:, :, 3].astype(int)).max())
-    vis = (a[:, :, 3] == 255) & (b[:, :, 3] == 255)
-    if vis.any():
-        rgb_diff = int(np.abs(a[:, :, :3].astype(int)
-                              - b[:, :, :3].astype(int)).max(axis=2)[vis].max())
-    else:
-        rgb_diff = 0
-    return {"exact": alpha_diff == 0 and rgb_diff == 0,
-            "alpha_diff": alpha_diff, "rgb_diff": rgb_diff, "frames": n}

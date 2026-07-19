@@ -292,7 +292,7 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
 "use strict";
 const $ = id => document.getElementById(id);
 const SYMBOLS = ["✦","✧","★","☆","⋆","◆","◇","●","○","▪","■","▲","△","▼","♥","♡","•","‣","·","—","~","/","|","»","➤","►","⇒","☾","♪","☼"];
-let FONTS = [], fontPath = null, strip = null, meta = null, playing = true;
+let FONTS = [], fontPath = null, strip = null, bgImg = null, meta = null, playing = true;
 
 /* ---------- helpers ---------- */
 function toast(msg, ok=false){
@@ -420,6 +420,11 @@ async function renderStrip(){
     const img = new Image();
     img.onload = ()=>{ strip = img; sizeCanvas(); };
     img.src = m.png;
+    if(m.bg_png){
+      const bi = new Image();
+      bi.onload = ()=>{ bgImg = bi; };
+      bi.src = m.bg_png;
+    } else bgImg = null;
     $("stats").innerHTML =
       `<span class="chip" data-tip="The true scrolling speed of the finished GIF. It can differ slightly from the Speed slider because the movement is rounded to whole pixels per frame — that rounding is what keeps the loop perfectly smooth."><b>${m.actual_speed.toFixed(0)}</b> px/s actual</span>`+
       `<span class="chip" data-tip="How many pixels the text moves between one picture (frame) and the next."><b>${m.step}</b> px/frame</span>`+
@@ -461,6 +466,7 @@ function tick(now){
   last = now;
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0,0,cv.width,cv.height);
+  if(bgImg) ctx.drawImage(bgImg, 0, 0);
   for(let x = -offset; x < cv.width; x += meta.W){
     ctx.drawImage(strip, x, 0);
     if($("seamMark").checked && x > -meta.W){
