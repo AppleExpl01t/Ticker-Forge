@@ -147,8 +147,15 @@ The app opens in its own window. From now on you only need steps 5, 6 and 8.
   .ttf/.otf upload, and Google Fonts by name, `<link>` tag, or URL
   (downloaded automatically).
 - **Colors** — solid or multi-stop gradients (up to 4 colors) independently
-  for fill and outline. Horizontal gradients cycle a whole number of times per
-  loop so they tile seamlessly across the restart. Transparent or solid
+  for fill, outline, **and background**. Horizontal gradients cycle a whole
+  number of times per loop so they tile seamlessly across the restart. Every
+  layer has its own opacity — make the fill see-through for hollow "knockout"
+  letters, or fade the background from solid at the top to invisible at the
+  bottom.
+- **Effects** — drop shadow (any color, offset, strength) or a soft neon
+  glow around the letters. Both loop seamlessly. Where GIF's all-or-nothing
+  transparency would kill a soft fade, the app automatically switches to a
+  fine dot pattern so fades and glows still work over a transparent
   background.
 - **Motion** — speed in px/s, GIF-valid frame rates, scroll direction, and an
   optional end gap. Speed is rounded to a whole number of pixels per frame so

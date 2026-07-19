@@ -176,6 +176,7 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
           <span class="inline" id="fillCyclesWrap" style="display:none" data-tip="How many times the colors repeat across one full loop of text. Higher numbers make the colors change more often."><span class="hint">cycles</span><input type="number" id="fillCycles" min="1" max="12" value="1"></span>
         </div>
         <div class="chips" id="fillColors" data-tip="Click a colored square to pick a different color. Click + to blend in another color. Hover a square and click the little ✕ to remove it."></div>
+        <label class="row" style="margin-top:8px" data-tip="How see-through the inside of the letters is. 100% = completely solid. 0% = invisible — combined with an outline, that makes hollow 'knockout' letters you can see the stream through."><span class="lbl">Fill opacity</span><input type="range" id="fillOpacity" min="0" max="100" value="100"><output id="fillOpacityO">100%</output></label>
       </div>
       <div>
         <div class="inline" style="margin-bottom:6px"><b style="font-size:13px" data-tip="The line drawn around the edge of each letter. It helps text stay readable on top of a busy stream.">Outline</b>
@@ -184,13 +185,44 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
         </div>
         <div class="chips" id="strokeColors" data-tip="Click a colored square to pick a different color. Click + to blend in another color. Hover a square and click the little ✕ to remove it."></div>
         <label class="row" style="margin-top:8px" data-tip="How thick the line around each letter is. 0 means no outline at all; 4 is a nice bold edge."><span class="lbl">Outline width</span><input type="range" id="strokePx" min="0" max="14" value="4"><output id="strokePxO">4px</output></label>
+        <label class="row" data-tip="How see-through the outline is. 100% = solid. Lower it for a ghostly edge — or set the fill solid and the outline to 0% to lose the outline without changing its width."><span class="lbl">Outline opacity</span><input type="range" id="strokeOpacity" min="0" max="100" value="100"><output id="strokeOpacityO">100%</output></label>
       </div>
       <div>
-        <div class="inline"><b style="font-size:13px" data-tip="What sits behind the text.">Background</b>
-          <label class="row" style="width:auto" data-tip="Ticked = the background is invisible, so only your text shows on top of the stream (this is what you want for overlays). Unticked = the background is filled with the color on the right."><input type="checkbox" id="bgTransparent" checked> transparent</label>
-          <input type="color" id="bgColor" value="#101014" data-tip="The background color used when 'transparent' is unticked. Click to pick a color.">
+        <div class="inline" style="margin-bottom:6px"><b style="font-size:13px" data-tip="What sits behind the text.">Background</b>
+          <label class="row" style="width:auto" data-tip="Ticked = the background is invisible, so only your text shows on top of the stream (this is what you want for most overlays). Untick it to give the strip its own color or gradient."><input type="checkbox" id="bgTransparent" checked> transparent</label>
+        </div>
+        <div id="bgControls">
+          <div class="inline" style="margin-bottom:6px">
+            <span class="seg" id="bgMode" data-tip="Solid = the background is one single color. Gradient ⇆ = colors blend into each other along the strip and repeat seamlessly with the loop. Gradient ⇵ = colors blend from the top of the strip to the bottom."></span>
+            <span class="inline" id="bgCyclesWrap" style="display:none" data-tip="How many times the background colors repeat across one full loop. Higher numbers make the colors change more often."><span class="hint">cycles</span><input type="number" id="bgCycles" min="1" max="12" value="1"></span>
+          </div>
+          <div class="chips" id="bgColors" data-tip="Click a colored square to pick a different color. Click + to blend in another color. Hover a square and click the little ✕ to remove it."></div>
+          <label class="row" style="margin-top:8px" data-tip="How solid the background is at its TOP edge. 100% = fully solid, 0% = fully see-through."><span class="lbl">Top opacity</span><input type="range" id="bgTopOp" min="0" max="100" value="100"><output id="bgTopOpO">100%</output></label>
+          <label class="row" data-tip="How solid the background is at its BOTTOM edge. Set the top to 100% and the bottom to 0% and the background melts smoothly into your stream."><span class="lbl">Bottom opacity</span><input type="range" id="bgBotOp" min="0" max="100" value="100"><output id="bgBotOpO">100%</output></label>
         </div>
         <div class="hint">Horizontal gradients cycle a whole number of times per loop, so they tile seamlessly.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Effects</h2>
+      <label class="row" data-tip="An extra layer drawn behind your text. Shadow = a dark offset copy that lifts the text off the screen. Glow = a soft halo of light around the letters — great for a neon look."><span class="lbl">Effect</span>
+        <span class="seg" id="effMode"></span>
+      </label>
+      <div id="effControls" style="display:none">
+        <div class="inline" style="margin:6px 0">
+          <span class="hint">color</span>
+          <input type="color" id="effColor" value="#000000" data-tip="The color of the shadow or glow. Shadows are usually black or a dark tint; glows look best in bright neon colors.">
+        </div>
+        <label class="row" data-tip="How strong the shadow or glow is. 100% = fully solid; lower numbers are softer and more subtle."><span class="lbl">Strength</span><input type="range" id="effOpacity" min="0" max="100" value="60"><output id="effOpacityO">60%</output></label>
+        <div id="effShadowRows">
+          <label class="row" data-tip="How far the shadow sits to the side of the text, in pixels. Positive = right, negative = left."><span class="lbl">Offset X</span><input type="range" id="effDx" min="-30" max="30" value="6"><output id="effDxO">6px</output></label>
+          <label class="row" data-tip="How far the shadow sits above or below the text, in pixels. Positive = down, negative = up."><span class="lbl">Offset Y</span><input type="range" id="effDy" min="-30" max="30" value="6"><output id="effDyO">6px</output></label>
+        </div>
+        <div id="effGlowRows" style="display:none">
+          <label class="row" data-tip="How far the glow spreads out from the letters, in pixels. Bigger = a wider, softer halo."><span class="lbl">Glow size</span><input type="range" id="effRadius" min="2" max="30" value="10"><output id="effRadiusO">10px</output></label>
+        </div>
+        <div class="hint">On a transparent background, soft edges are drawn with a fine dot pattern — GIF has no half-transparent pixels.</div>
       </div>
     </section>
 
@@ -239,7 +271,7 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
       <label class="row" data-tip="How many different colors the GIF is allowed to use (GIFs can never use more than 256). Fewer colors = smaller file. More colors = smoother color blends. 128 is a good middle ground."><span class="lbl">Palette</span><input type="range" id="palette" min="8" max="256" value="128"><output id="paletteO">128</output></label>
       <label class="row" data-tip="Mixes the limited colors using a very fine dot pattern, like newspaper printing. Turn it on if a big color blend looks stripey."><span class="lbl">Dither</span><input type="checkbox" id="dither"><span class="hint">helps big gradients at small palettes</span></label>
       <label class="row" data-tip="In a GIF every dot is either fully visible or fully invisible — nothing in between. This slider decides where that cut-off happens on the soft edge of each letter. Leave it at 128 unless the letter edges look too skinny or too fat."><span class="lbl">Alpha threshold</span><input type="range" id="threshold" min="16" max="240" value="128"><output id="thresholdO">128</output></label>
-      <div class="hint">GIF alpha is 1-bit: edges are hard-thresholded — no glows or soft shadows against transparency.</div>
+      <div class="hint">GIF alpha is 1-bit: normally edges are hard-thresholded. When you use fades, glows, or partial opacity, the app switches to a fine dot pattern automatically so they still work.</div>
       <label class="row" data-tip="Lets the gifsicle helper shrink your finished file. Keep this on — at the setting next to it, it never changes how the GIF looks, only how much space it takes."><span class="lbl">gifsicle</span><input type="checkbox" id="gsEnable" checked>
         <select id="gsLevel" style="width:auto" data-tip="How hard gifsicle works at shrinking the file. -O3 tries hardest and is the usual choice."><option value="1">-O1</option><option value="2">-O2</option><option value="3" selected>-O3</option></select>
       </label>
@@ -358,9 +390,14 @@ function collect(){
     tracking: +$("tracking").value,
     baseline_offset: +$("baseOff").value,
     extra_gap: +$("extraGap").value,
-    fill: {mode:$("fillMode").dataset.value, colors:getColors($("fillColors")), cycles:+$("fillCycles").value},
-    stroke:{mode:$("strokeMode").dataset.value, colors:getColors($("strokeColors")), cycles:+$("strokeCycles").value},
-    bg: {transparent:$("bgTransparent").checked, color:$("bgColor").value},
+    fill: {mode:$("fillMode").dataset.value, colors:getColors($("fillColors")), cycles:+$("fillCycles").value, opacity:+$("fillOpacity").value},
+    stroke:{mode:$("strokeMode").dataset.value, colors:getColors($("strokeColors")), cycles:+$("strokeCycles").value, opacity:+$("strokeOpacity").value},
+    bg: {transparent:$("bgTransparent").checked, mode:$("bgMode").dataset.value,
+         colors:getColors($("bgColors")), cycles:+$("bgCycles").value,
+         top_opacity:+$("bgTopOp").value, bottom_opacity:+$("bgBotOp").value},
+    effect:{mode:$("effMode").dataset.value, color:$("effColor").value,
+            opacity:+$("effOpacity").value, dx:+$("effDx").value, dy:+$("effDy").value,
+            radius:+$("effRadius").value},
     symbol:{replace:$("symReplace").checked, char:$("symChar").value, shape:$("symShape").value, scale:+$("symScale").value/100, inner:0.3},
     speed_px_s:+$("speed").value, delay_ms:+$("delay").value,
     direction:$("dirSeg").dataset.value,
@@ -536,26 +573,43 @@ async function init(){
   });
 
   const modes = [["solid","Solid"],["gradient_h","Gradient ⇆"],["gradient_v","Gradient ⇵"]];
+  const EFF_MODES = [["none","None"],["shadow","Shadow"],["glow","Glow"]];
+  const updateEff = ()=>{
+    const v = $("effMode").dataset.value;
+    $("effControls").style.display = v==="none" ? "none" : "";
+    $("effShadowRows").style.display = v==="shadow" ? "" : "none";
+    $("effGlowRows").style.display = v==="glow" ? "" : "none";
+  };
+  const updateBgUI = ()=>{ $("bgControls").style.display = $("bgTransparent").checked ? "none" : ""; };
   segControl($("fillMode"), modes, "solid", v=>{ $("fillCyclesWrap").style.display = v==="gradient_h"?"":"none"; renderDebounced(); });
   segControl($("strokeMode"), modes, "gradient_h", v=>{ $("strokeCyclesWrap").style.display = v==="gradient_h"?"":"none"; renderDebounced(); });
   $("strokeCyclesWrap").style.display = "";
+  segControl($("bgMode"), modes, "solid", v=>{ $("bgCyclesWrap").style.display = v==="gradient_h"?"":"none"; renderDebounced(); });
+  segControl($("effMode"), EFF_MODES, "none", v=>{ updateEff(); renderDebounced(); });
   segControl($("dirSeg"), [["left","◀ leftward"],["right","rightward ▶"]], "left", renderDebounced);
 
   colorChips($("fillColors"), ["#ffffff"], renderDebounced);
   colorChips($("strokeColors"), ["#ff5fa2","#5fd8ff"], renderDebounced);
+  colorChips($("bgColors"), ["#101014"], renderDebounced);
+  updateBgUI(); updateEff();
 
   bindRange("fontSize","fontSizeO","px"); bindRange("tracking","trackingO","px");
   bindRange("baseOff","baseOffO","px"); bindRange("strokePx","strokePxO","px");
   bindRange("speed","speedO","px/s"); bindRange("extraGap","extraGapO","px");
   bindRange("palette","paletteO",""); bindRange("threshold","thresholdO","");
   bindRange("symScale","symScaleO","%");
+  bindRange("fillOpacity","fillOpacityO","%"); bindRange("strokeOpacity","strokeOpacityO","%");
+  bindRange("bgTopOp","bgTopOpO","%"); bindRange("bgBotOp","bgBotOpO","%");
+  bindRange("effOpacity","effOpacityO","%"); bindRange("effDx","effDxO","px");
+  bindRange("effDy","effDyO","px"); bindRange("effRadius","effRadiusO","px");
   bindRange("gsLossy","gsLossyO","", v=>{ $("lossyWarn").style.display = +v>0?"":"none"; return +v>0? v : "off"; });
 
-  ["text","symReplace","symChar","symShape","delay","bgTransparent","bgColor","dither",
-   "fillCycles","strokeCycles","cw","ch"].forEach(id=>{
+  ["text","symReplace","symChar","symShape","delay","bgTransparent","dither",
+   "fillCycles","strokeCycles","bgCycles","effColor","cw","ch"].forEach(id=>{
     $(id).addEventListener("input", renderDebounced);
     $(id).addEventListener("change", renderDebounced);
   });
+  $("bgTransparent").addEventListener("change", updateBgUI);
   $("preset").addEventListener("change", ()=>{
     const v = $("preset").value;
     if(v!=="custom"){ const [w,h]=v.split("x"); $("cw").value=w; $("ch").value=h; renderDebounced(); }
@@ -604,20 +658,35 @@ async function init(){
       $("speed").value = p.speed_px_s; $("delay").value = p.delay_ms;
       $("threshold").value = p.threshold; $("palette").value = p.palette_colors;
       $("dither").checked = p.dither; $("bgTransparent").checked = p.bg.transparent;
-      $("bgColor").value = p.bg.color;
       $("symReplace").checked = p.symbol.replace; $("symChar").value = p.symbol.char;
       $("symShape").value = p.symbol.shape; $("symScale").value = Math.round(p.symbol.scale*100);
       segControl($("fillMode"), modes, p.fill.mode, v=>{ $("fillCyclesWrap").style.display = v==="gradient_h"?"":"none"; renderDebounced(); });
       segControl($("strokeMode"), modes, p.stroke.mode, v=>{ $("strokeCyclesWrap").style.display = v==="gradient_h"?"":"none"; renderDebounced(); });
+      segControl($("bgMode"), modes, p.bg.mode || "solid", v=>{ $("bgCyclesWrap").style.display = v==="gradient_h"?"":"none"; renderDebounced(); });
       segControl($("dirSeg"), [["left","◀ leftward"],["right","rightward ▶"]], p.direction, renderDebounced);
       $("fillCyclesWrap").style.display = p.fill.mode==="gradient_h"?"":"none";
       $("strokeCyclesWrap").style.display = p.stroke.mode==="gradient_h"?"":"none";
+      $("bgCyclesWrap").style.display = (p.bg.mode||"solid")==="gradient_h"?"":"none";
       $("fillCycles").value = p.fill.cycles; $("strokeCycles").value = p.stroke.cycles;
+      $("bgCycles").value = p.bg.cycles || 1;
+      $("fillOpacity").value = p.fill.opacity ?? 100;
+      $("strokeOpacity").value = p.stroke.opacity ?? 100;
+      $("bgTopOp").value = p.bg.top_opacity ?? 100;
+      $("bgBotOp").value = p.bg.bottom_opacity ?? 100;
       colorChips($("fillColors"), p.fill.colors, renderDebounced);
       colorChips($("strokeColors"), p.stroke.colors, renderDebounced);
+      colorChips($("bgColors"), p.bg.colors || [p.bg.color || "#101014"], renderDebounced);
+      const eff = p.effect || {};
+      segControl($("effMode"), EFF_MODES, eff.mode || "none", v=>{ updateEff(); renderDebounced(); });
+      $("effColor").value = eff.color || "#000000";
+      $("effOpacity").value = eff.opacity ?? 60;
+      $("effDx").value = eff.dx ?? 6; $("effDy").value = eff.dy ?? 6;
+      $("effRadius").value = eff.radius ?? 10;
+      updateBgUI(); updateEff();
       if(prefs.filename) $("filename").value = prefs.filename;
-      document.querySelectorAll("label.row output").forEach(o=>{});
-      ["fontSize","tracking","baseOff","strokePx","speed","extraGap","palette","threshold","symScale"].forEach(id=>$(id).dispatchEvent(new Event("input")));
+      ["fontSize","tracking","baseOff","strokePx","speed","extraGap","palette","threshold","symScale",
+       "fillOpacity","strokeOpacity","bgTopOp","bgBotOp","effOpacity","effDx","effDy","effRadius"
+      ].forEach(id=>$(id).dispatchEvent(new Event("input")));
       if(p.font_path && FONTS.some(f=>f.path===p.font_path)) fontPath = p.font_path;
     }catch(e){ console.warn("prefs restore failed", e); }
   }

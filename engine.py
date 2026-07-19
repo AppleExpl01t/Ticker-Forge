@@ -11,11 +11,23 @@ import shutil
 import subprocess
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 # GIF frame delays are multiples of 10ms; these are the usable ones.
 VALID_DELAYS = [20, 30, 40, 50, 60, 70, 80, 100]
 MAX_EXPORT_FRAMES = 4000
+
+# 8x8 Bayer matrix (thresholds in 0..1) — ordered dithering for 1-bit alpha,
+# used so opacity fades and glows survive GIF's all-or-nothing transparency.
+_BAYER8 = (np.array([
+    [0, 32, 8, 40, 2, 34, 10, 42],
+    [48, 16, 56, 24, 50, 18, 58, 26],
+    [12, 44, 4, 36, 14, 46, 6, 38],
+    [60, 28, 52, 20, 62, 30, 54, 22],
+    [3, 35, 11, 43, 1, 33, 9, 41],
+    [51, 19, 59, 27, 49, 17, 57, 25],
+    [15, 47, 7, 39, 13, 45, 5, 37],
+    [63, 31, 55, 23, 61, 29, 53, 21]], float) + 0.5) / 64.0
 
 # Set by the host app when a bundled/located gifsicle should be used.
 GIFSICLE_PATH = shutil.which("gifsicle")
@@ -115,44 +127,115 @@ def shape_tiles(shape, R, inner, stroke):
     return fill, outer, tile
 
 
-# ------------------------------------------------------------------- layout
-def text_len(font, s, tracking):
-    if not s:
-        return 0.0
-    if tracking == 0:
-        return font.getlength(s)
-    return sum(font.getlength(ch) + tracking for ch in s)
+# ----------------------------------------------------- font fallback
+# Symbol-capable fonts that ship with each OS, tried in order for any
+# character the user's chosen font has no glyph for.
+FALLBACK_FONT_PATHS = [
+    # macOS
+    "/System/Library/Fonts/Supplemental/Apple Symbols.ttf",
+    "/System/Library/Fonts/Apple Symbols.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+    "/Library/Fonts/Arial Unicode.ttf",
+    # Windows
+    "C:/Windows/Fonts/seguisym.ttf",
+    "C:/Windows/Fonts/arialuni.ttf",
+    "C:/Windows/Fonts/arial.ttf",
+    # Linux
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansSymbols-Regular.ttf",
+    "/usr/share/fonts/noto/NotoSansSymbols-Regular.ttf",
+]
+
+_glyph_cache = {}
+_fb_fonts = {}
+_fb_choice = {}
 
 
-def draw_run(draw, font, s, x, baseline, tracking, **kw):
-    if tracking == 0:
-        draw.text((x, baseline), s, font=font, anchor="ls", **kw)
-        return
-    for ch in s:
-        draw.text((x, baseline), ch, font=font, anchor="ls", **kw)
-        x += font.getlength(ch) + tracking
+def font_has_glyph(font, ch):
+    """True if `ch` renders as a real glyph (not .notdef tofu / nothing)."""
+    key = (getattr(font, "path", id(font)), font.size, ch)
+    if key in _glyph_cache:
+        return _glyph_cache[key]
+    try:
+        m = font.getmask(ch)
+        if not m.getbbox():
+            ok = bool(ch.isspace())
+        else:
+            nd = font.getmask("\U0010FFFD")
+            ok = not (nd.getbbox() and m.size == nd.size
+                      and m.tobytes() == nd.tobytes())
+    except Exception:
+        ok = False
+    _glyph_cache[key] = ok
+    return ok
+
+
+def fallback_font_for(ch, size):
+    """First OS symbol font that has a glyph for `ch`, or None."""
+    key = (size, ch)
+    if key in _fb_choice:
+        return _fb_choice[key]
+    found = None
+    for path in FALLBACK_FONT_PATHS:
+        fkey = (path, size)
+        if fkey not in _fb_fonts:
+            try:
+                _fb_fonts[fkey] = ImageFont.truetype(path, size) \
+                    if os.path.exists(path) else None
+            except Exception:
+                _fb_fonts[fkey] = None
+        f = _fb_fonts[fkey]
+        if f is not None and font_has_glyph(f, ch):
+            found = f
+            break
+    _fb_choice[key] = found
+    return found
 
 
 def missing_glyphs(font, text):
     """Chars that render identically to .notdef (tofu) or as nothing."""
-    try:
-        notdef = font.getmask("\U0010FFFD")
-        nd_bytes = notdef.tobytes() if notdef.getbbox() else None
-    except Exception:
-        nd_bytes = None
-    missing = []
-    for ch in sorted(set(text)):
-        if ch.isspace():
-            continue
-        try:
-            m = font.getmask(ch)
-            if not m.getbbox():
-                missing.append(ch)
-            elif nd_bytes is not None and m.size == notdef.size and m.tobytes() == nd_bytes:
-                missing.append(ch)
-        except Exception:
-            missing.append(ch)
-    return missing
+    return [ch for ch in sorted(set(text))
+            if not ch.isspace() and not font_has_glyph(font, ch)]
+
+
+# ------------------------------------------------------------------- layout
+def font_runs(font, s):
+    """Split `s` into [(font, chunk)], swapping in a fallback font for any
+    character the primary font can't draw."""
+    runs = []
+    for ch in s:
+        f = font
+        if not ch.isspace() and not font_has_glyph(font, ch):
+            fb = fallback_font_for(ch, font.size)
+            if fb is not None:
+                f = fb
+        if runs and runs[-1][0] is f:
+            runs[-1][1] += ch
+        else:
+            runs.append([f, ch])
+    return runs
+
+
+def text_len(font, s, tracking):
+    total = 0.0
+    for f, chunk in font_runs(font, s):
+        if tracking == 0:
+            total += f.getlength(chunk)
+        else:
+            total += sum(f.getlength(ch) + tracking for ch in chunk)
+    return total
+
+
+def draw_run(draw, font, s, x, baseline, tracking, **kw):
+    for f, chunk in font_runs(font, s):
+        if tracking == 0:
+            draw.text((x, baseline), chunk, font=f, anchor="ls", **kw)
+            x += f.getlength(chunk)
+        else:
+            for ch in chunk:
+                draw.text((x, baseline), ch, font=f, anchor="ls", **kw)
+                x += f.getlength(ch) + tracking
 
 
 # ---------------------------------------------------------------- rendering
@@ -209,8 +292,20 @@ def render_period(p):
         raise ValueError("Layout has zero width")
     frames = W // step
 
+    # --- effect layer config (shadow / glow behind the text)
+    eff = p.get("effect", {}) or {}
+    eff_mode = eff.get("mode", "none")
+    eff_dx, eff_dy = int(eff.get("dx", 6)), int(eff.get("dy", 6))
+    eff_r = max(1, int(eff.get("radius", 10)))
+    if eff_mode == "shadow":
+        eff_extent = abs(eff_dx) + abs(eff_dy)
+    elif eff_mode == "glow":
+        eff_extent = 3 * eff_r
+    else:
+        eff_extent = 0
+
     # --- masks on a margined canvas, then fold the stroke bleed around
-    B = stroke + 12
+    B = stroke + 12 + eff_extent
     per_w = W + 2 * B
     fill_img = Image.new("L", (per_w, H), 0)
     outer_img = Image.new("L", (per_w, H), 0)
@@ -236,6 +331,17 @@ def render_period(p):
             fa[ys0:ys1, xs0:xs1] = np.maximum(fa[ys0:ys1, xs0:xs1], tf)
             oa[ys0:ys1, xs0:xs1] = np.maximum(oa[ys0:ys1, xs0:xs1], to)
 
+    ea = None
+    if eff_mode == "shadow":
+        ea = np.zeros_like(oa)
+        sy0, sy1 = max(0, -eff_dy), min(oa.shape[0], oa.shape[0] - eff_dy)
+        sx0, sx1 = max(0, -eff_dx), min(oa.shape[1], oa.shape[1] - eff_dx)
+        dy0, dx0 = max(0, eff_dy), max(0, eff_dx)
+        ea[dy0:dy0 + (sy1 - sy0), dx0:dx0 + (sx1 - sx0)] = oa[sy0:sy1, sx0:sx1]
+    elif eff_mode == "glow":
+        blur = Image.fromarray(oa).filter(ImageFilter.GaussianBlur(eff_r))
+        ea = np.clip(np.asarray(blur, float) * 1.8, 0, 255).astype(np.uint8)
+
     def fold(a):
         out = a[:, B:B + W].copy()
         out[:, W - B:] = np.maximum(out[:, W - B:], a[:, :B])
@@ -243,35 +349,81 @@ def render_period(p):
         return out
 
     fill_p, outer_p = fold(fa), fold(oa)
+    eff_p = fold(ea) if ea is not None else None
     if stroke <= 0:
         outer_p = np.maximum(outer_p, fill_p)
 
-    # --- colors
+    # --- colors & layer compositing (bottom → top: bg, effect, outline, fill)
     gy0, gy1 = baseline - cap_h, baseline
-    fill_col = layer_colors(p.get("fill", {}), W, H, gy0, gy1)
-    stroke_col = layer_colors(p.get("stroke", {}), W, H, gy0, gy1)
-    f = (fill_p / 255.0)[:, :, None]
-    rgb = fill_col * f + stroke_col * (1 - f)
+    fill_style, stroke_style = p.get("fill", {}), p.get("stroke", {})
+
+    def opacity(style, key="opacity", default=100.0):
+        try:
+            return min(1.0, max(0.0, float(style.get(key, default)) / 100.0))
+        except Exception:
+            return 1.0
+
+    fill_col = layer_colors(fill_style, W, H, gy0, gy1)
+    stroke_col = layer_colors(stroke_style, W, H, gy0, gy1)
+    fill_a = (fill_p / 255.0) * opacity(fill_style)
+    # outline as a ring (outer minus fill) so a see-through fill really is
+    # see-through instead of showing the outline color behind it
+    ring = np.clip(outer_p.astype(float) - fill_p, 0, 255)
+    stroke_a = (ring / 255.0) * opacity(stroke_style)
+
+    layers = [(stroke_col, stroke_a), (fill_col, fill_a)]
+    if eff_p is not None:
+        eff_col = np.broadcast_to(
+            np.array(hex_rgb(eff.get("color", "#000000")), float)[None, None, :],
+            (H, W, 3))
+        layers.insert(0, (eff_col, (eff_p / 255.0) * opacity(eff, default=60.0)))
 
     bg = p.get("bg", {})
-    transparent = bool(bg.get("transparent", True))
-    warnings = []
-    if transparent:
-        thr = int(p.get("threshold", 128))
-        alpha = np.where(outer_p >= thr, 255, 0).astype(np.uint8)
+    transparent_bg = bool(bg.get("transparent", True))
+    if transparent_bg:
+        prm = np.zeros((H, W, 3))
+        out_a = np.zeros((H, W))
     else:
-        o = (outer_p / 255.0)[:, :, None]
-        bg_col = np.array(hex_rgb(bg.get("color", "#000000")), float)
-        rgb = rgb * o + bg_col[None, None, :] * (1 - o)
-        alpha = np.full((H, W), 255, np.uint8)
-    rgb = np.clip(rgb, 0, 255).astype(np.uint8)
+        bg_style = dict(bg)
+        if not bg_style.get("colors"):
+            bg_style["colors"] = [bg_style.get("color", "#101014")]
+        bg_col = layer_colors(bg_style, W, H, 0, H - 1)
+        top = opacity(bg, "top_opacity")
+        bot = opacity(bg, "bottom_opacity")
+        col_a = top + (bot - top) * (np.arange(H) / max(1, H - 1))
+        bg_a = np.repeat(col_a[:, None], W, axis=1)
+        prm = bg_col * bg_a[:, :, None]
+        out_a = bg_a
+
+    for col, a in layers:
+        prm = col * a[:, :, None] + prm * (1 - a[:, :, None])
+        out_a = a + out_a * (1 - a)
+    rgb = np.clip(prm / np.maximum(out_a, 1e-4)[:, :, None], 0, 255).astype(np.uint8)
+
+    # --- 1-bit alpha: hard threshold normally; ordered dither when fades are
+    # in play so partial transparency survives GIF's on/off alpha
+    warnings = []
+    thr = int(p.get("threshold", 128))
+    fades = (opacity(fill_style) < 1 or opacity(stroke_style) < 1
+             or (eff_p is not None and (eff_mode == "glow"
+                                        or opacity(eff, default=60.0) < 1))
+             or (not transparent_bg and (opacity(bg, "top_opacity") < 1
+                                         or opacity(bg, "bottom_opacity") < 1)))
+    ad = p.get("alpha_dither", "auto")
+    if ad == "on" or (ad == "auto" and fades):
+        t = np.tile(_BAYER8, (math.ceil(H / 8), math.ceil(W / 8)))[:H, :W]
+        alpha = np.where(out_a > t, 255, 0).astype(np.uint8)
+    else:
+        alpha = np.where(out_a * 255 >= thr, 255, 0).astype(np.uint8)
+    transparent = bool((alpha == 0).any())
 
     # --- warnings
     checked = "".join(seg for _x, seg in runs)
-    miss = missing_glyphs(font, checked)
+    miss = [ch for ch in missing_glyphs(font, checked)
+            if fallback_font_for(ch, font.size) is None]
     if miss:
-        warnings.append("Font has no glyph for: " + " ".join(miss) +
-                        " — pick another font or use a vector symbol for it")
+        warnings.append("No font on this computer can draw: " + " ".join(miss) +
+                        " — these will show as boxes; try a vector symbol instead")
     rows = np.nonzero(outer_p.max(axis=1))[0]
     if len(rows) and (rows[0] == 0 or rows[-1] == H - 1):
         warnings.append("Text is clipped vertically — increase height or reduce size")
